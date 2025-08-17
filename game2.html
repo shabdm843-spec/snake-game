@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Snake — Powered by Shabd Mishra</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;padding:0;font-family:system-ui,Arial}
+    body.dark{background:#0d0f14;color:#e8eef9}
+    body.light{background:#f8f9fa;color:#111}
+    body.neon{background:#000;color:#0ff}
+    .app{max-width:900px;margin:0 auto;display:flex;flex-direction:column;min-height:100%}
+    .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.1)}
+    .topbar h1{font-size:22px;margin:0}
+    .stats{display:flex;gap:14px;font-weight:600}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .topbar button, select{background:#1b2330;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer}
+    .stage-wrap{display:grid;place-items:center;padding:16px;gap:18px}
+    #stage{background:#111;border:2px solid #555;border-radius:12px}
+    .footer{margin-top:auto;padding:10px;text-align:center;font-size:14px;opacity:.8}
+    .controls{display:grid;place-items:center;gap:6px}
+    .controls .row{display:flex;gap:6px}
+    .btn{background:#1b2330;border:1px solid #555;color:#fff;border-radius:10px;width:50px;height:50px;font-size:20px;cursor:pointer}
+    @media (pointer: fine) and (min-width: 721px){ .controls{display:none} }
+  </style>
+</head>
+<body class="dark">
+  <div class="app">
+    <header class="topbar">
+      <h1>🐍 Snake</h1>
+      <div class="stats">
+        <div>Score: <span id="score">0</span></div>
+        <div>Best: <span id="best">0</span></div>
+      </div>
+      <div class="actions">
+        <button id="btn-pause">⏯️ Pause</button>
+        <button id="btn-restart">🔄 Restart</button>
+        <button id="btn-sound">🔊 Sound</button>
+        <select id="theme">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="neon">Neon</option>
+        </select>
+        <select id="speed">
+          <option value="5">Easy</option>
+          <option value="8" selected>Medium</option>
+          <option value="12">Hard</option>
+        </select>
+        <label><input type="checkbox" id="wall"> Wall Mode</label>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="stage" width="400" height="400"></canvas>
+      <div class="controls" id="controls">
+        <button class="btn" data-dir="up">▲</button>
+        <div class="row">
+          <button class="btn" data-dir="left">◀</button>
+          <button class="btn" data-dir="right">▶</button>
+        </div>
+        <button class="btn" data-dir="down">▼</button>
+      </div>
+    </main>
+
+    <footer class="footer">
+      Powered by <strong>Shabd Mishra</strong>
+    </footer>
+  </div>
+
+<script>
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const bestEl = document.getElementById("best");
+const btnPause = document.getElementById("btn-pause");
+const btnRestart = document.getElementById("btn-restart");
+const btnSound = document.getElementById("btn-sound");
+const themeSel = document.getElementById("theme");
+const speedSel = document.getElementById("speed");
+const wallChk = document.getElementById("wall");
+const controls = document.getElementById("controls");
+
+let grid=20, cell=20;
+let snake, dir, nextDir, food, score, best, speed, paused, gameOver;
+let lastTime=0, acc=0;
+let wallMode=false;
+let soundOn=true;
+
+// Sounds
+const eatSound=new Audio("https://assets.mixkit.co/sfx/preview/mixkit-positive-interface-beep-221.wav");
+const dieSound=new Audio("https://assets.mixkit.co/sfx/preview/mixkit-arcade-retro-game-over-213.wav");
+const bgMusic=new Audio("https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3");
+bgMusic.loop=true; bgMusic.volume=0.2;
+
+best=Number(localStorage.getItem("snake_best")||0);
+bestEl.textContent=best;
+
+function resize(){
+  const size=Math.min(window.innerWidth-40, window.innerHeight-200, 500);
+  canvas.width=canvas.height=size; cell=Math.floor(size/grid);
+}
+window.addEventListener("resize", resize);
+
+function reset(){
+  snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+  dir={x:1,y:0}; nextDir={x:1,y:0};
+  score=0; speed=parseInt(speedSel.value);
+  paused=false; gameOver=false;
+  placeFood(); scoreEl.textContent=score;
+}
+function placeFood(){
+  while(true){
+    const x=Math.floor(Math.random()*grid);
+    const y=Math.floor(Math.random()*grid);
+    if(!snake.some(s=>s.x===x && s.y===y)){ food={x,y}; return; }
+  }
+}
+function setDir(nx,ny){
+  if(nx===-dir.x && ny===-dir.y) return;
+  nextDir={x:nx,y:ny};
+}
+window.addEventListener("keydown",e=>{
+  if(e.key==="ArrowUp"||e.key==="w")setDir(0,-1);
+  if(e.key==="ArrowDown"||e.key==="s")setDir(0,1);
+  if(e.key==="ArrowLeft"||e.key==="a")setDir(-1,0);
+  if(e.key==="ArrowRight"||e.key==="d")setDir(1,0);
+  if(e.key===" ")togglePause();
+});
+controls.addEventListener("click",e=>{
+  const d=e.target.dataset.dir;
+  if(d==="up")setDir(0,-1);
+  if(d==="down")setDir(0,1);
+  if(d==="left")setDir(-1,0);
+  if(d==="right")setDir(1,0);
+});
+
+btnPause.onclick=togglePause;
+btnRestart.onclick=()=>reset();
+btnSound.onclick=()=>{
+  soundOn=!soundOn;
+  if(soundOn){btnSound.textContent="🔊 Sound"; bgMusic.play();}
+  else{btnSound.textContent="🔇 Mute"; bgMusic.pause();}
+};
+themeSel.onchange=()=>document.body.className=themeSel.value;
+speedSel.onchange=()=>reset();
+wallChk.onchange=()=>wallMode=wallChk.checked;
+
+function togglePause(){ paused=!paused; if(!paused&&soundOn)bgMusic.play(); else bgMusic.pause(); }
+
+function step(dt){
+  if(paused||gameOver)return;
+  acc+=dt; const stepTime=1000/Math.max(4,speed);
+  while(acc>=stepTime){
+    acc-=stepTime; dir=nextDir;
+    let head={...snake[0]}; head.x+=dir.x; head.y+=dir.y;
+    if(wallMode){
+      if(head.x<0||head.y<0||head.x>=grid||head.y>=grid){die(); return;}
+    } else {
+      if(head.x<0)head.x=grid-1;
+      if(head.x>=grid)head.x=0;
+      if(head.y<0)head.y=grid-1;
+      if(head.y>=grid)head.y=0;
+    }
+    if(snake.some(s=>s.x===head.x && s.y===head.y)){die();return;}
+    snake.unshift(head);
+    if(head.x===food.x&&head.y===food.y){
+      score+=10; scoreEl.textContent=score;
+      if(soundOn)eatSound.play();
+      placeFood(); speed+=0.2;
+    } else snake.pop();
+  }
+}
+function die(){
+  gameOver=true;
+  if(soundOn)dieSound.play();
+  best=Math.max(best,score);
+  localStorage.setItem("snake_best",best);
+  bestEl.textContent=best;
+  bgMusic.pause();
+}
+function draw(){
+  const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
+  ctx.fillStyle="#333"; ctx.globalAlpha=0.2;
+  for(let i=0;i<=grid;i++){ctx.beginPath();ctx.moveTo(i*cell,0);ctx.lineTo(i*cell,h);ctx.moveTo(0,i*cell);ctx.lineTo(w,i*cell);ctx.stroke();}
+  ctx.globalAlpha=1;
+  ctx.fillStyle="red"; ctx.fillRect(food.x*cell,food.y*cell,cell,cell);
+  snake.forEach((s,i)=>{ctx.fillStyle=i===0?"lime":"#0f0";ctx.fillRect(s.x*cell,s.y*cell,cell-1,cell-1);});
+  if(gameOver){ctx.fillStyle="white";ctx.font="20px sans-serif";ctx.fillText("Game Over! Press Restart",w/2-100,h/2);}
+  if(paused&&!gameOver){ctx.fillStyle="yellow";ctx.font="20px sans-serif";ctx.fillText("Paused",w/2-30,h/2);}
+}
+function loop(ts){
+  if(!lastTime)lastTime=ts; const dt=ts-lastTime; lastTime=ts;
+  step(dt); draw(); requestAnimationFrame(loop);
+}
+resize(); reset(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
